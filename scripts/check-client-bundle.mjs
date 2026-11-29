@@ -17,6 +17,7 @@ const staticDir = join(root, "app", ".next", "static");
 const SECRET_VARS = [
   "AGENT_SECRET_KEY",
   "FEE_PAYER_SECRET_KEY",
+  "FAUCET_SECRET_KEY",
   "SESSION_SECRET",
   "ANTHROPIC_API_KEY",
   "FIRECRAWL_API_KEY",

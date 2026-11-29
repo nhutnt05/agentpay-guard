@@ -21,6 +21,8 @@ export interface SendTransactionResult extends SendTransactionState {
   /** Policy-pages variant: one instruction → `{ signature, confirmed }` or null on error. */
   send: (instruction: TransactionInstruction) => Promise<{ signature: TransactionSignature; confirmed: boolean } | null>;
   reset: () => void;
+  setSuccess: (signature: TransactionSignature) => void;
+  setError: (message: string) => void;
 }
 
 export function useSendTransaction(): SendTransactionResult {
@@ -74,10 +76,20 @@ export function useSendTransaction(): SendTransactionResult {
     setState({ loading: false, error: null, signature: null });
   };
 
+  const setSuccess = (signature: TransactionSignature) => {
+    setState({ loading: false, error: null, signature });
+  };
+
+  const setError = (message: string) => {
+    setState({ loading: false, error: message, signature: null });
+  };
+
   return {
     ...state,
     sendTransaction,
     send,
     reset,
+    setSuccess,
+    setError,
   };
 }

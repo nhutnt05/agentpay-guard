@@ -150,7 +150,7 @@ for (const path of ["/", "/security", "/agent", "/dashboard", "/policies"]) {
   const html = await (await get(path)).text();
   for (const m of html.matchAll(/["'](\/_next\/static\/[^"'?]+\.js)/g)) chunks.add(m[1]);
 }
-const SECRET_KEYS = ["AGENT_SECRET_KEY", "FEE_PAYER_SECRET_KEY", "ANTHROPIC_API_KEY", "FIRECRAWL_API_KEY", "SESSION_SECRET", "AWS_KMS_KEY_ID"];
+const SECRET_KEYS = ["AGENT_SECRET_KEY", "FEE_PAYER_SECRET_KEY", "FAUCET_SECRET_KEY", "ANTHROPIC_API_KEY", "FIRECRAWL_API_KEY", "SESSION_SECRET", "AWS_KMS_KEY_ID"];
 const needles = Object.fromEntries(SECRET_KEYS.map((k) => [`name ${k}`, k]));
 for (const key of SECRET_KEYS) {
   const v = localEnv[key];

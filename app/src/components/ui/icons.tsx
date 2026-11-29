@@ -49,6 +49,12 @@ export const IconPlay = (p: IconProps) => (
     <path d="m10 8.8 5 3.2-5 3.2V8.8Z" />
   </svg>
 );
+export const IconCoins = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="8" cy="10" r="5" />
+    <path d="M16 7c1.5 0 2.8.6 3.8 1.6M19.8 12.6c.1.5.2.9.2 1.4 0 2.8-2.2 5-5 5s-5-2.2-5-5c0-2 1.2-3.8 2.9-4.6" />
+  </svg>
+);
 export const IconReceipt = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" />

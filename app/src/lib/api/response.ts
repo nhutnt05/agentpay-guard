@@ -9,7 +9,14 @@ export type ApiErrorCode =
   | "X402_DISABLED"
   | "RPC_ERROR"
   | "CONFIG_ERROR"
-  | "INTERNAL_ERROR";
+  | "INTERNAL_ERROR"
+  // Devnet test-token faucet (lib/server/faucet.ts)
+  | "FAUCET_DISABLED"
+  | "OWNER_SESSION_REQUIRED"
+  | "NOT_YOUR_WALLET"
+  | "FAUCET_RATE_LIMITED"
+  | "FAUCET_EMPTY"
+  | "FAUCET_TX_FAILED";
 
 export function ok<T>(data: T, init?: ResponseInit): Response {
   return Response.json({ ok: true, data }, init);

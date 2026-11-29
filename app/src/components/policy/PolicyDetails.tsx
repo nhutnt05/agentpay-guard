@@ -21,6 +21,7 @@ import { AGENT_IS_MERCHANT_WARNING, agentIsAllowlistedMerchant, newAgentWarning 
 import { formatBaseUnits, parseDecimalAmount } from "@/lib/solana/amounts";
 import { buildPausePolicy, buildResumePolicy, buildUpdatePolicy, buildWithdraw } from "@/lib/wallet/transactions";
 import { useSendTransaction } from "@/lib/wallet/useSendTransaction";
+import { DepositToVault } from "./DepositToVault";
 import { OwnerAuthPanel } from "./OwnerAuth";
 import { isBase58Address, PolicyTabs, short, TxFeedback } from "./shared";
 
@@ -250,11 +251,12 @@ export function PolicyDetails({ policyAddress }: { policyAddress: string }) {
             </dl>
           </Card>
 
-          <Card>
-            <CardHeader icon={<IconVault size={18} />} title="Fund the vault" description="There is no deposit instruction: send tokens of this mint to the vault address with any wallet." />
-            <Address value={policy.vault} full />
-            <p className="mt-3 text-xs text-subtle">Only tokens of mint {short(policy.mint)} count. Anyone can top up; only the owner can withdraw.</p>
-          </Card>
+          <DepositToVault
+            mint={policy.mint}
+            vault={policy.vault}
+            decimals={decimals}
+            onSuccess={() => void reload()}
+          />
 
           <Card>
             <CardHeader
