@@ -33,3 +33,5 @@ docs/
 AI_CODING_GUIDE.md
 IMPLEMENTATION_PLAN.md
 TASKS.md
+# Next.js build output anywhere (e.g. a build run from the wrong folder)
+**/.next/
