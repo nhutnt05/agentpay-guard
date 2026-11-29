@@ -7,7 +7,7 @@ import { Metadata } from 'next';
 import { PoliciesPageClient } from '@/components/policy/PoliciesPageClient';
 
 export const metadata: Metadata = {
-  title: 'My Policies | AgentPay Guard',
+  title: 'My Policies',
   description: 'Manage your AI agent payment policies',
 };
 

@@ -7,7 +7,7 @@ import { Metadata } from 'next';
 import { MerchantsPageClient } from '@/components/policy/MerchantsPageClient';
 
 export const metadata: Metadata = {
-  title: 'Manage Merchants | AgentPay Guard',
+  title: 'Manage Merchants',
   description: 'Manage merchant allowlist for payment policy',
 };
 
