@@ -19,7 +19,7 @@ import { addMerchantIx } from "@/lib/wallet/transactions";
 
 // Permissionless policies, LIVE devnet + a running app in PUBLIC mode (opt-in; spends devnet SOL/tokens):
 //   MULTI_USER_E2E=1 E2E_BASE_URL=http://localhost:3000 E2E_FUNDER_SECRET_KEY='[..]' \
-//   [E2E_MINT=<classic SPL mint the funder can mint; default: a fresh test mint>] [SOLANA_RPC_URL=…] \
+//   [E2E_AI=1 (also checks /agent/analyze + prompt-injection demo; costs LLM tokens)] [E2E_MINT=<classic SPL mint the funder can mint; default: a fresh test mint>] [SOLANA_RPC_URL=…] \
 //   pnpm exec vitest run src/lib/server/multiUser.devnet.test.ts
 // The server must run with ALLOWED_POLICY_OWNERS empty, SESSION_SECRET and AGENT_SECRET_KEY set.
 // Three NEW wallets create their own policies naming the server's agent, sign in (SIWS) and pay
@@ -229,6 +229,39 @@ describe.skipIf(!enabled)("permissionless policies: three independent wallets on
     expect(paused.body.data?.reason).toBe("POLICY_PAUSED");
     const resume = await programA.methods.resumePolicy().accountsStrict({ owner: users[0].owner.publicKey, policy: policies.A.policy }).instruction();
     expect((await sendTx(conn, new Transaction().add(resume), [users[0].owner])).err).toBeNull();
+
+    // --- 6. (E2E_AI=1) the AI agent reads an invoice for A's policy; the prompt-injection
+    //        demo (scripted agent, simulation only) is refused on-chain rules. Costs LLM tokens.
+    if (process.env.E2E_AI === "1") {
+      const invoice = `Acme Data API - Invoice #1042\nStarter plan: 1 tUSDC.\nPay to wallet: ${users[0].merchant.toBase58()}`;
+      const analyze = await http("/agent/analyze", {
+        method: "POST",
+        cookie: cookies.A,
+        body: JSON.stringify({ policy: policies.A.policy.toBase58(), text: invoice, userInstruction: "Buy the Starter plan.", mode: "SAFE" }),
+      });
+      expect(analyze.status, JSON.stringify(analyze.body.error)).toBe(200);
+      const intent = analyze.body.data?.intent as { merchant: string; amount: string } | null;
+      expect(intent?.merchant).toBe(users[0].merchant.toBase58());
+      expect(intent?.amount).toBe(ONE.toString());
+
+      // B may not run the AI against A's policy.
+      const foreign = await http("/agent/analyze", {
+        method: "POST",
+        cookie: cookies.B,
+        body: JSON.stringify({ policy: policies.A.policy.toBase58(), text: invoice, userInstruction: "Pay.", mode: "SAFE" }),
+      });
+      expect(foreign.body.error?.code).toBe("NOT_POLICY_OWNER");
+
+      const demo = await http("/demo/prompt-injection", {
+        method: "POST",
+        cookie: cookies.A,
+        body: JSON.stringify({ policy: policies.A.policy.toBase58(), agentMode: "SCRIPTED", submitOnChain: false }),
+      });
+      expect(demo.status, JSON.stringify(demo.body.error)).toBe(200);
+      expect(demo.body.data?.attackerIsTarget).toBe(true);
+      expect((demo.body.data?.result as { status: string } | undefined)?.status).toBe("REJECTED");
+      expect(demo.body.data?.unchanged).toBe(true);
+    }
 
     // Vaults: each debited exactly once by its own payment.
     for (const u of users) {
