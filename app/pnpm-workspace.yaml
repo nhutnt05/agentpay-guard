@@ -1,7 +1,3 @@
-packages:
-  - app
-
-# Moved from app/pnpm-workspace.yaml: the repository root is now the pnpm workspace root.
 allowBuilds:
   bigint-buffer: false
   bufferutil: false
