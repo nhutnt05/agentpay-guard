@@ -4,7 +4,8 @@ export type Cluster = "devnet";
 
 /** The only supported cluster in the MVP (ADR-015, NFR-5). */
 export function getCluster(): Cluster {
-  const configured = process.env.NEXT_PUBLIC_SOLANA_CLUSTER ?? "devnet";
+  // `||` (not `??`): an empty value (e.g. a blanked hosting variable) means the default.
+  const configured = process.env.NEXT_PUBLIC_SOLANA_CLUSTER?.trim() || "devnet";
   if (configured !== "devnet") {
     throw new Error(`unsupported cluster '${configured}' (devnet only)`);
   }
