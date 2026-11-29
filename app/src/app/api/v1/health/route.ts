@@ -60,7 +60,7 @@ export async function GET(request: Request) {
     feePayerSolBalanceLamports,
     rpcSlot,
     rpcError,
-    llmConfigured: Boolean(process.env.ANTHROPIC_API_KEY),
+    llmConfigured: Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
     firecrawlConfigured: Boolean(process.env.FIRECRAWL_API_KEY),
     allowedOwnersConfigured: Boolean(process.env.ALLOWED_POLICY_OWNERS?.trim()),
     // "public": any wallet may use the agent for its OWN policy (owner sign-in required).

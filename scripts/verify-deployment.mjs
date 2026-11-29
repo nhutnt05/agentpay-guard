@@ -139,14 +139,25 @@ if (policy) {
   const body = await p.json().catch(() => ({}));
   check(p.status === 200 && body.data?.address === policy, "policy read returns on-chain data", `HTTP ${p.status}`);
 }
-for (const path of ["/", "/security", "/agent", "/dashboard", "/policies"]) {
+const PAGES = ["/", "/security", "/agent", "/policies", "/policies/new"];
+for (const path of PAGES) {
   const r = await get(path);
   check(r.status === 200, `page ${path} → 200`, `HTTP ${r.status}`);
+}
+{
+  // Legacy URL: /dashboard permanently moved to /policies (next.config redirects).
+  const r = await get("/dashboard");
+  const loc = r.headers.get("location") ?? "";
+  check([301, 307, 308].includes(r.status) && loc.endsWith("/policies"), "/dashboard redirects to /policies", `HTTP ${r.status} → ${loc}`);
+}
+{
+  const r = await get("/this-page-does-not-exist");
+  check(r.status === 404, "unknown page → 404", `HTTP ${r.status}`);
 }
 
 // ---------- secrets must not be in client JavaScript ----------
 const chunks = new Set();
-for (const path of ["/", "/security", "/agent", "/dashboard", "/policies"]) {
+for (const path of PAGES) {
   const html = await (await get(path)).text();
   for (const m of html.matchAll(/["'](\/_next\/static\/[^"'?]+\.js)/g)) chunks.add(m[1]);
 }

@@ -16,6 +16,7 @@ import { LoadingBlock } from "@/components/ui/Spinner";
 import { usePolicyData } from "@/lib/client/usePolicyData";
 import { addMerchantIx, removeMerchantIx } from "@/lib/wallet/transactions";
 import { useSendTransaction } from "@/lib/wallet/useSendTransaction";
+import { CreateMerchantATA } from "./CreateMerchantATA";
 import { isBase58Address, PolicyTabs, short, TxFeedback } from "./shared";
 
 export function MerchantsManager({ policyAddress }: { policyAddress: string }) {
@@ -183,11 +184,19 @@ export function MerchantsManager({ policyAddress }: { policyAddress: string }) {
               onBlur={() => value && setTouched(true)}
               disabled={!isOwner || addTx.loading}
               error={addError}
-              hint="To receive payments the merchant needs a token account (ATA) for this policy's mint."
+              hint="The merchant's wallet address (not its token account)."
               className="font-mono"
               spellCheck={false}
               autoComplete="off"
             />
+            
+            {value && isBase58Address(value) && !addError && (
+              <CreateMerchantATA
+                merchantAddress={value}
+                mint={policy.mint}
+              />
+            )}
+            
             <Button type="submit" className="w-full" loading={addTx.loading} disabled={!isOwner || Boolean(addError) || !value} icon={<IconPlus size={16} />}>
               Add to allowlist
             </Button>

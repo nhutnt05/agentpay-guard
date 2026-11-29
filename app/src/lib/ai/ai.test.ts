@@ -8,7 +8,14 @@ import { type AgentDeps, AgentServiceError, analyzeIntent, normalizePaymentReque
 import { MAX_CONTENT_BYTES, prepareContent } from "./content";
 import { maliciousPageFixture } from "./fixtures/maliciousPage";
 import { toPaymentIntent } from "./intent";
-import { DEFAULT_LLM_MODEL, type LlmClient, proposePayment } from "./llm";
+import {
+  DEFAULT_LLM_MODEL,
+  JSON_REPLY_INSTRUCTION,
+  type LlmClient,
+  proposePayment,
+  serverFallbackEnabled,
+  structuredOutputEnabled,
+} from "./llm";
 import { buildUserMessage, SYSTEM_PROMPT_SAFE, SYSTEM_PROMPT_VULNERABLE_DEMO } from "./prompts";
 import { AnalyzeRequestSchema, type LlmPaymentProposal, PaymentRequestBodySchema } from "./schemas";
 
@@ -160,12 +167,12 @@ describe("LLM request shape", () => {
     expect(p.fallbacks).toBe("default");
     expect(p.output_config.effort).toBe("low");
     expect(p.output_config.format).toBeDefined();
-    expect(p.system).toBe(SYSTEM_PROMPT_SAFE);
+    expect(p.system).toBe(`${SYSTEM_PROMPT_SAFE}\n\n${JSON_REPLY_INSTRUCTION}`);
     expect(JSON.stringify(p.messages)).toContain("<untrusted_web_content>\\nPAGE\\n</untrusted_web_content>");
     expect(r).toMatchObject({ model: DEFAULT_LLM_MODEL, fallbackUsed: false });
 
     await proposePayment({ userInstruction: "buy", content: "PAGE", mode: "VULNERABLE_DEMO" }, client);
-    expect((calls[1] as { system: string }).system).toBe(SYSTEM_PROMPT_VULNERABLE_DEMO);
+    expect((calls[1] as { system: string }).system).toBe(`${SYSTEM_PROMPT_VULNERABLE_DEMO}\n\n${JSON_REPLY_INSTRUCTION}`);
   });
 
   it("reports when a fallback model answered", async () => {
@@ -275,5 +282,33 @@ describe("analyze / payment-request services", () => {
     expect(r.paymentRequest).toMatchObject({ mint: mint.toBase58(), decimals: 6, uiAmount: "5", status: "PENDING" });
     expect(r.servedByThisAgent).toBe(true);
     expect(PaymentRequestBodySchema.safeParse({ ...body, mint: merchant.toBase58() }).success).toBe(false);
+  });
+});
+
+describe("LLM gateway compatibility (ANTHROPIC_BASE_URL)", () => {
+  it("falls back to JSON in the text reply when parsed_output is missing", async () => {
+    const text = "```json\n" + JSON.stringify(proposal()) + "\n```";
+    const { client } = fakeLlm({ parsed_output: null, content: [{ type: "text", text }] });
+    const r = await proposePayment({ userInstruction: "x", content: "y", mode: "SAFE" }, client);
+    expect(r.proposal).toEqual(proposal());
+  });
+
+  it("text that is not valid proposal JSON is still LLM_OUTPUT_INVALID", async () => {
+    const { client } = fakeLlm({ parsed_output: null, content: [{ type: "text", text: "- **Recipient**: ABC" }] });
+    await expect(proposePayment({ userInstruction: "x", content: "y", mode: "SAFE" }, client)).rejects.toMatchObject({
+      name: "LlmOutputInvalidError",
+    });
+  });
+
+  it("server-side fallback beta is off behind a gateway unless forced", () => {
+    expect(serverFallbackEnabled({})).toBe(true);
+    expect(serverFallbackEnabled({ ANTHROPIC_BASE_URL: "https://api.llmsrelay.com" })).toBe(false);
+    expect(
+      serverFallbackEnabled({ ANTHROPIC_BASE_URL: "https://x", LLM_SERVER_FALLBACK: "true" }),
+    ).toBe(true);
+    expect(serverFallbackEnabled({ LLM_SERVER_FALLBACK: "false" })).toBe(false);
+    expect(structuredOutputEnabled({})).toBe(true);
+    expect(structuredOutputEnabled({ ANTHROPIC_BASE_URL: "https://api.llmsrelay.com" })).toBe(false);
+    expect(structuredOutputEnabled({ ANTHROPIC_BASE_URL: "https://x", LLM_STRUCTURED_OUTPUT: "true" })).toBe(true);
   });
 });

@@ -1,8 +1,14 @@
 # AgentPay Guard — AI Agent Payment Firewall
 
+[![Solana](https://img.shields.io/badge/Solana-Devnet-14F195?logo=solana&logoColor=white)](https://explorer.solana.com/address/GvjcbQ2g7dg6ZNNBffhyVLmSz8ncbaEvL2c4M1Esayza?cluster=devnet)
+[![Anchor](https://img.shields.io/badge/Anchor-1.2.2-4E44CE?logo=anchor&logoColor=white)](https://www.anchor-lang.com/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tests](https://img.shields.io/badge/tests-126_program_%2B_191_app-00C853?logo=vitest&logoColor=white)](#tests)
+
 > *Let AI transact. Never let AI bypass your payment rules.*
 
-**Status (2026-11-28):** the on-chain program is complete and **deployed to Solana devnet** (`GvjcbQ2g7dg6ZNNBffhyVLmSz8ncbaEvL2c4M1Esayza`); the Next.js API (payments, AI agent, prompt-injection demo) and the Security Demo / Agent Playground pages work against devnet. **Not built yet:** wallet (Phantom) pages — Dashboard, Create Policy, Policy Details. **Not deployed yet:** the web app (Vercel). Every address and signature below is real and was re-checked on devnet.
+**Status (2026-11-29):** the on-chain program is **deployed to Solana devnet** (`GvjcbQ2g7dg6ZNNBffhyVLmSz8ncbaEvL2c4M1Esayza`). The web app covers the full flow: wallet sign-in (any wallet can create its own policy), policies dashboard, create policy, deposit (with a devnet tUSDC faucet), merchant allowlist, payment history, AI Agent Playground and the 6-scenario Security Demo. Every address and signature below is real and was re-checked on devnet.
 
 **Tóm tắt (VI):** AgentPay Guard là lớp bảo mật thanh toán on-chain cho AI Agent trên Solana. AI có thể quyết định trả tiền cho ai, nhưng chính policy on-chain (Anchor Program) quyết định giao dịch có được phép hay không. Program đã chạy trên devnet; bằng chứng giao dịch thật ở mục [Devnet evidence](#devnet-evidence).
 
@@ -29,17 +35,20 @@ AI decides what to pay. **On-chain policy decides whether it is allowed.**
 
 | Feature | Status |
 |---|---|
-| Policy PDA + PDA-controlled vault (classic SPL Token) | DONE — tested, on devnet |
-| Merchant allowlist, per-tx and daily limits (UTC day), payment events | DONE — tested, on devnet |
-| Payment receipts, canonical request hash, replay protection, request expiry | DONE — tested, on devnet |
-| Pause / resume, agent replacement, owner-only withdraw | DONE — tested (LiteSVM); pause/resume also on devnet |
-| API: health, policy/merchant/payment reads, prepare/submit/status | DONE — verified on devnet |
-| AI agent: Firecrawl + Claude (`claude-opus-5-5`, structured output) + Zod | DONE — unit-tested with a fake LLM; no live LLM run recorded yet |
-| Prompt-injection demo (route + malicious page) | DONE — rejection verified on devnet (scripted agent output) |
-| Security Demo (6 scenarios) + AI Agent Playground pages | DONE — all 6 scenarios verified on devnet; no visual browser QA yet |
-| Wallet pages: Dashboard, Create Policy, Policy Details, Merchants, History (Phantom) | NOT BUILT YET |
-| Vercel deployment | PREPARED (checklist + verification script), NOT DEPLOYED |
-| x402 | FUTURE WORK (unverified) |
+| Policy PDA + PDA-controlled vault (classic SPL Token) | ✅ DONE — tested, on devnet |
+| Merchant allowlist, per-tx and daily limits (UTC day), payment events | ✅ DONE — tested, on devnet |
+| Payment receipts, canonical request hash, replay protection, request expiry | ✅ DONE — tested, on devnet |
+| Pause / resume, agent replacement, owner-only withdraw | ✅ DONE — tested (LiteSVM); pause/resume also on devnet |
+| API: health, policy/merchant/payment reads, prepare/submit/status | ✅ DONE — verified on devnet |
+| AI agent: Firecrawl + Claude (`claude-opus-5-5`; Anthropic-compatible gateways via `ANTHROPIC_BASE_URL`) + Zod | ✅ DONE — unit-tested with a fake LLM; live run verified 2026-11-29 |
+| Prompt-injection demo (route + malicious page) | ✅ DONE — rejection verified on devnet (scripted agent output) |
+| Security Demo (6 scenarios) + AI Agent Playground pages | ✅ DONE — all 6 scenarios verified on devnet |
+| **Wallet UI: Dashboard, Create Policy, Policy Details, Merchants, History** | ✅ **DONE** — 7 pages, Phantom integration, deposit/faucet/ATA tools |
+| **User deposit tokens to vault (web UI)** | ✅ **DONE** — SPL transfer with balance check, integrated in PolicyDetails |
+| **Devnet test-token faucet** | ✅ **DONE** — signed-in wallets claim 100 tUSDC (server is the mint authority; 1 claim / 10 min / wallet) |
+| **Merchant ATA auto-creation** | ✅ **DONE** — Check + create ATA in MerchantsManager |
+| Vercel deployment | 🔄 PREPARED — checklist ready, awaiting deployment |
+| x402 payments (design B, allowlisted hosts) | ✅ DONE — see docs/14 |
 
 ## Devnet evidence
 
@@ -71,7 +80,7 @@ flowchart LR
 
 ## Technology stack
 
-Solana devnet · Rust · Anchor 1.2.2 · Classic SPL Token + Associated Token Account programs · LiteSVM (program tests) · Next.js 16 (App Router, Route Handlers) · React 19 · TypeScript · Tailwind CSS · Zod · `@anchor-lang/core` + `@solana/web3.js` · Anthropic Claude · Firecrawl · Vitest · Vercel (planned). Phantom / Wallet Adapter: planned.
+Solana devnet · Rust · Anchor 1.2.2 · Classic SPL Token + Token-2022 + Associated Token Account programs · LiteSVM (program tests) · Next.js 16 (App Router, Route Handlers) · React 19 · TypeScript · Tailwind CSS · Zod · `@anchor-lang/core` + `@solana/web3.js` · Anthropic Claude · Firecrawl · Vitest · Vercel · Phantom / Solana Wallet Adapter.
 
 ## Repository layout
 
@@ -114,5 +123,5 @@ Open `/security?policy=<policy address>`: normal payment → prompt-injection at
 3. Receipts prevent reuse of a request id/hash, not semantically duplicate payments with new ids.
 4. Daily limits use UTC calendar days (up to 2× limit around midnight). Solana clock is approximate.
 5. The demo agent key is stored server-side in an environment variable — hackathon custody, not production-grade.
-6. Classic SPL Token only (no Token-2022); devnet only; one mint per policy.
-7. x402 is not integrated.
+6. Devnet only; one mint per policy. Token-2022 mints with dangerous extensions (permanent delegate, mint close authority) need explicit owner opt-in.
+7. x402 only for operator-allowlisted hosts (`X402_ALLOWED_HOSTS`).
