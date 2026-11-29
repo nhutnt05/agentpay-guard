@@ -4,7 +4,7 @@ import { merchantAllowlistPda } from "@/lib/anchor/pda";
 import type { AgentPaymentFirewallProgram } from "@/lib/anchor/program";
 import { formatBaseUnits } from "@/lib/solana/amounts";
 import { type DecodedPolicy, loadPolicy } from "@/lib/policy/read";
-import { checkPolicyServed } from "@/lib/server/access";
+import { checkOwnerSession, checkPolicyServed, type OwnerSession } from "@/lib/server/access";
 import { prepareContent } from "./content";
 import { ScrapeError, type Scraper } from "./firecrawl";
 import { toPaymentIntent } from "./intent";
@@ -42,7 +42,7 @@ export interface AgentDeps {
   demoMode: boolean;
   getDecimals: (mint: PublicKey) => Promise<number>;
   /** Owner-session requirement (T-M4-16); absent = not required. */
-  ownerSession?: { required: boolean; wallet: string | null };
+  ownerSession?: OwnerSession;
   scrape: Scraper;
   /** Injected in tests; defaults to the Anthropic client. */
   llm?: LlmClient;
@@ -63,16 +63,11 @@ export async function analyzeIntent(deps: AgentDeps, req: AnalyzeRequest, policy
     throw new AgentServiceError(403, "DEMO_DISABLED", "VULNERABLE_DEMO mode requires DEMO_MODE=true");
   }
   const policy = await requirePolicy(deps, policyAddress);
-  // T-M4-16: optional owner session (REQUIRE_OWNER_SESSION=true). The session wallet must be
-  // the policy's ON-CHAIN owner — never an owner address sent by the client.
-  if (deps.ownerSession?.required) {
-    if (!deps.ownerSession.wallet) {
-      throw new AgentServiceError(401, "OWNER_SESSION_REQUIRED", "sign in with the policy owner's wallet first");
-    }
-    if (deps.ownerSession.wallet !== policy.owner.toBase58()) {
-      throw new AgentServiceError(403, "NOT_POLICY_OWNER", "the signed-in wallet is not the owner of this policy");
-    }
-  }
+  // Owner authentication (public mode: always; allowlist mode: REQUIRE_OWNER_SESSION=true).
+  // The session wallet must be the policy's ON-CHAIN owner — never an owner sent by the client.
+  // Checked before the (billed) LLM call, so strangers cannot spend the operator's LLM budget.
+  const owner = checkOwnerSession(policy.owner, deps.ownerSession);
+  if (!owner.ok) throw new AgentServiceError(owner.status, owner.code, owner.message);
   const decision = checkPolicyServed(policy, deps.agent, deps.allowedOwners);
   if (!decision.allowed) {
     throw new AgentServiceError(403, "POLICY_NOT_SERVED", "this server's agent does not act for this policy", {

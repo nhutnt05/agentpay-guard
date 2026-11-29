@@ -6,7 +6,7 @@ import { fail, ok } from "@/lib/api/response";
 import { bytesToHex } from "@/lib/encoding/hex";
 import { dayIndex, effectiveDailySpend } from "@/lib/policy/effective";
 import { clusterUnixTime, loadPolicy } from "@/lib/policy/read";
-import { checkPolicyServed, getAllowedOwners } from "@/lib/server/access";
+import { accessMode, checkPolicyServed, getAllowedOwners, ownerSessionRequired } from "@/lib/server/access";
 import { getAgentPublicKey } from "@/lib/server/agentKeypair";
 import { rateLimitRead } from "@/lib/server/guards";
 import { getServerConnection } from "@/lib/solana/connection";
@@ -56,7 +56,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/v1/policies/
       try {
         return checkPolicyServed(p, getAgentPublicKey(), getAllowedOwners());
       } catch {
-        return { allowed: false as const, reason: "ALLOWLIST_NOT_CONFIGURED" as const };
+        return { allowed: false as const, reason: "ACCESS_CONFIG_ERROR" as const };
       }
     })();
 
@@ -80,8 +80,18 @@ export async function GET(request: Request, ctx: RouteContext<"/api/v1/policies/
         effectiveSpentToday: daily?.effectiveSpentToday.toString() ?? null,
         remainingToday: daily?.remainingToday.toString() ?? null,
       },
+      // Can this server's agent sign for this policy (agent key + optional operator allowlist)?
       servedByThisAgent: access.allowed,
       accessReason: access.allowed ? null : access.reason,
+      // Spending through the agent additionally needs the OWNER signed in (public mode).
+      access: (() => {
+        try {
+          const owners = getAllowedOwners();
+          return { mode: accessMode(owners), ownerSessionRequired: ownerSessionRequired(owners, process.env.REQUIRE_OWNER_SESSION) };
+        } catch {
+          return { mode: "allowlist" as const, ownerSessionRequired: true };
+        }
+      })(),
       readAt: { slot: lookup.slot, commitment: "confirmed" },
     });
   } catch {

@@ -27,7 +27,8 @@ import { clusterUnixTime, type DecodedPolicy, loadPolicy } from "@/lib/policy/re
 import { explorerTxUrl } from "@/lib/solana/explorer";
 import type { Evidence, PaymentStatus } from "@/lib/validation/common";
 import type { PrepareRequest, SubmitRequest } from "@/lib/validation/payments";
-import { checkPolicyServed } from "./access";
+import { checkOwnerSession, checkPolicyServed, type OwnerSession } from "./access";
+import type { RateLimiter } from "./rateLimit";
 import { type AgentKey, AgentSignerError, MEMO_PROGRAM_ID, signAgentTransaction } from "./agentSigner";
 
 // Payment preparation, submission and status (docs/06 §3.4–3.6, docs/11 §6).
@@ -65,8 +66,10 @@ export interface PaymentDeps {
   feePayer?: Keypair | null;
   allowedOwners: ReadonlySet<string>;
   demoMode: boolean;
-  /** Owner-session requirement (T-M4-16); absent = not required. */
-  ownerSession?: { required: boolean; wallet: string | null };
+  /** Owner session (signed-in wallet must be the on-chain owner); absent = not required. */
+  ownerSession?: OwnerSession;
+  /** Per-owner rate limit for signing requests (T-19); absent = no limit (tests). */
+  ownerLimiter?: RateLimiter;
   /** How long submit waits for `confirmed` before answering SUBMITTED (default 25 s). */
   confirmTimeoutMs?: number;
 }
@@ -129,21 +132,25 @@ async function resolveServedPolicy(deps: PaymentDeps, address: PublicKey): Promi
   if (lookup.kind === "not_a_policy") {
     throw new PaymentServiceError(404, "NOT_A_POLICY", "account is not an AgentPay Guard policy");
   }
-  // T-M4-16: optional owner session (REQUIRE_OWNER_SESSION=true). The session wallet must be
-  // the policy's ON-CHAIN owner — never an owner address sent by the client.
-  if (deps.ownerSession?.required) {
-    if (!deps.ownerSession.wallet) {
-      throw new PaymentServiceError(401, "OWNER_SESSION_REQUIRED", "sign in with the policy owner's wallet first");
-    }
-    if (deps.ownerSession.wallet !== lookup.policy.owner.toBase58()) {
-      throw new PaymentServiceError(403, "NOT_POLICY_OWNER", "the signed-in wallet is not the owner of this policy");
-    }
-  }
+  // Owner authentication (public mode: always; allowlist mode: REQUIRE_OWNER_SESSION=true).
+  // The session wallet must be the policy's ON-CHAIN owner — never an owner sent by the client.
+  const owner = checkOwnerSession(lookup.policy.owner, deps.ownerSession);
+  if (!owner.ok) throw new PaymentServiceError(owner.status, owner.code, owner.message);
   const decision = checkPolicyServed(lookup.policy, deps.agent?.publicKey ?? null, deps.allowedOwners);
   if (!decision.allowed) {
     throw new PaymentServiceError(403, "POLICY_NOT_SERVED", "this server's agent does not act for this policy", {
       reason: decision.reason,
     });
+  }
+  // T-19: in public mode anyone can create a policy naming this agent; the agent pays network
+  // fees and receipt rent, so cap how fast one owner can make it sign.
+  if (deps.ownerLimiter) {
+    const limit = deps.ownerLimiter.take(`owner:${lookup.policy.owner.toBase58()}`);
+    if (!limit.allowed) {
+      throw new PaymentServiceError(429, "OWNER_RATE_LIMITED", "too many payment requests for this owner; try again shortly", {
+        retryAfterMs: limit.retryAfterMs,
+      });
+    }
   }
   return lookup.policy;
 }

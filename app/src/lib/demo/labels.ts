@@ -56,8 +56,13 @@ export const REASON_LABELS: Record<string, string> = {
   // Access decisions of the read API (lib/server/access.ts).
   AGENT_NOT_CONFIGURED: "No agent key is configured on this server",
   AGENT_MISMATCH: "The policy's agent is a different key than this server's agent",
-  ALLOWLIST_NOT_CONFIGURED: "ALLOWED_POLICY_OWNERS is not configured on this server",
-  OWNER_NOT_ALLOWED: "This policy's owner is not in the server's ALLOWED_POLICY_OWNERS",
+  OWNER_NOT_ALLOWED: "This server runs in allowlist mode and this policy's owner is not on its list",
+  ACCESS_CONFIG_ERROR: "The server's access configuration is invalid",
+  // Owner authentication (public mode): only the policy's on-chain owner can use the agent.
+  OWNER_SESSION_REQUIRED: "Sign in with the policy owner's wallet first (free, no transaction)",
+  NOT_POLICY_OWNER: "The signed-in wallet is not this policy's owner",
+  OWNER_RATE_LIMITED: "Too many payment requests for this owner — wait a moment and retry",
+  CONFIG_ERROR: "The server is misconfigured (e.g. owner sign-in is not set up)",
   DEMO_DISABLED: "Demo mode is disabled on the server",
 };
 

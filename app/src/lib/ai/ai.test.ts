@@ -236,15 +236,29 @@ describe("analyze / payment-request services", () => {
     });
   });
 
-  it("VULNERABLE_DEMO requires DEMO_MODE; unserved policies are refused", async () => {
-    const { client } = fakeLlm({ parsed_output: proposal() });
+  it("VULNERABLE_DEMO requires DEMO_MODE; unserved policies and non-owners are refused before the LLM call", async () => {
+    const { client, calls } = fakeLlm({ parsed_output: proposal() });
     await expect(analyzeIntent(await deps({ llm: client }), analyzeReq({ mode: "VULNERABLE_DEMO" }), policy)).rejects.toMatchObject({
       httpStatus: 403,
       code: "DEMO_DISABLED",
     });
+    // Allowlist mode with another owner → not served.
     await expect(
-      analyzeIntent(await deps({ llm: client, allowedOwners: new Set() }), analyzeReq(), policy),
+      analyzeIntent(await deps({ llm: client, allowedOwners: new Set([Keypair.generate().publicKey.toBase58()]) }), analyzeReq(), policy),
     ).rejects.toMatchObject({ httpStatus: 403, code: "POLICY_NOT_SERVED" });
+    // Public mode: owner session required — none → 401, another wallet → 403.
+    await expect(
+      analyzeIntent(await deps({ llm: client, allowedOwners: new Set(), ownerSession: { required: true, wallet: null } }), analyzeReq(), policy),
+    ).rejects.toMatchObject({ httpStatus: 401, code: "OWNER_SESSION_REQUIRED" });
+    await expect(
+      analyzeIntent(
+        await deps({ llm: client, allowedOwners: new Set(), ownerSession: { required: true, wallet: Keypair.generate().publicKey.toBase58() } }),
+        analyzeReq(),
+        policy,
+      ),
+    ).rejects.toMatchObject({ httpStatus: 403, code: "NOT_POLICY_OWNER" });
+    // The billed LLM was never called for any refused request.
+    expect(calls).toHaveLength(0);
   });
 
   it("request schema: exactly one of url/text, http(s) only, no unknown keys", () => {

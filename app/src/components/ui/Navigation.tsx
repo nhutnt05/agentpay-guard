@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
+import { useOwnerSession } from "@/components/wallet/OwnerSession";
 import { WalletButton } from "@/components/wallet/WalletButton";
 import { APP_NAME } from "@/config/app";
 import { cn } from "@/lib/ui/cn";
-import { IconMenu, IconShield, IconX } from "./icons";
+import { IconCheck, IconMenu, IconShield, IconX } from "./icons";
 
 const LINKS = [
   { href: "/policies", label: "Policies" },
@@ -22,6 +24,35 @@ export function Logo() {
       </span>
       <span className="hidden text-[15px] font-semibold tracking-tight text-fg sm:inline">{APP_NAME}</span>
     </Link>
+  );
+}
+
+/** Owner-session status for the connected wallet: "Verified" or a one-click sign-in. */
+function SessionIndicator() {
+  const { publicKey } = useWallet();
+  const session = useOwnerSession();
+  if (!publicKey || !session.required) return null;
+  if (session.signedIn) {
+    return (
+      <span
+        className="hidden items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-1 text-xs font-medium text-brand sm:inline-flex"
+        title="Signed in: the agent can act for policies this wallet owns"
+      >
+        <IconCheck size={13} /> Verified
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void session.signIn()}
+      disabled={session.signing || !session.canSign}
+      title="Sign a free message to prove you own this wallet (no transaction)"
+      className="hidden h-10 items-center gap-1.5 rounded-[10px] border border-line-strong px-3 text-sm font-medium text-fg transition-base hover:bg-elevated disabled:opacity-50 sm:inline-flex"
+    >
+      <IconShield size={15} className="text-brand" />
+      {session.signing ? "Check wallet…" : "Sign in"}
+    </button>
   );
 }
 
@@ -75,6 +106,7 @@ export function Navigation() {
             <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
             Devnet
           </span>
+          <SessionIndicator />
           <WalletButton />
           <button
             type="button"

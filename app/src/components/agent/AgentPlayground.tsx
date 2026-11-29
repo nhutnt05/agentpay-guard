@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { OwnerAuthPanel, useOwnerAuth } from "@/components/policy/OwnerAuth";
 import { PolicyPicker } from "@/components/policy/PolicyPicker";
 import { Address } from "@/components/ui/Address";
 import { Alert } from "@/components/ui/Alert";
@@ -62,6 +63,7 @@ export function AgentPlayground() {
   const [demoEnabled, setDemoEnabled] = useState(false);
   const [demoMerchant, setDemoMerchant] = useState<string | null>(null);
   const [decimals, setDecimals] = useState(6);
+  const [policyData, setPolicyData] = useState<AnyData | null>(null);
   const [source, setSource] = useState<"url" | "text">("text");
   const [url, setUrl] = useState("");
   const [text, setText] = useState("");
@@ -82,6 +84,7 @@ export function AgentPlayground() {
   useEffect(() => {
     if (!policyId) return;
     void api.policy(policyId).then((p) => {
+      setPolicyData(p.ok ? (p.data ?? null) : null);
       if (p.ok && typeof p.data?.decimals === "number") setDecimals(p.data.decimals);
     });
   }, [policyId]);
@@ -135,19 +138,54 @@ export function AgentPlayground() {
       }
     } finally {
       setBusy(null);
+      // Refresh status and remaining budget from chain.
+      void api.policy(policyId).then((r) => r.ok && setPolicyData(r.data ?? null));
     }
   }
 
   const a = analysis?.data;
   const contentReady = source === "url" ? /^https?:\/\//.test(url.trim()) : text.trim().length > 0;
-  const canAnalyze = Boolean(policyId) && contentReady && instruction.trim().length > 0 && !busy;
+  const { authorized } = useOwnerAuth(policyId ? policyData : null);
+  const canAnalyze = Boolean(policyId) && authorized && contentReady && instruction.trim().length > 0 && !busy;
+  const fmtUnits = (v: string | null | undefined) => (v === null || v === undefined ? "—" : formatBaseUnits(BigInt(v), decimals));
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
       <ol className="space-y-10">
         <Step n={1} title="Choose a policy" description="The agent can only spend from this policy's vault, within its rules." done={Boolean(policyId)} active={!policyId}>
-          <Card>
+          <Card className="space-y-4">
             <PolicyPicker current={policyId} />
+            {policyId && policyData && (
+              <>
+                <dl className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-canvas/40 p-3 text-sm sm:grid-cols-4">
+                  <div className="col-span-2 sm:col-span-1">
+                    <dt className="text-xs text-subtle">Owner</dt>
+                    <dd className="mt-1">
+                      <Address value={policyData.owner} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-subtle">Status</dt>
+                    <dd className="mt-1">
+                      <Badge tone={policyData.isPaused ? "warning" : "success"} dot>
+                        {policyData.isPaused ? "Paused" : "Active"}
+                      </Badge>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-subtle">Max per payment</dt>
+                    <dd className="mt-1 font-semibold tabular-nums text-fg">{fmtUnits(policyData.maxPerTx)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-subtle">Remaining today</dt>
+                    <dd className="mt-1 font-semibold tabular-nums text-fg">
+                      {fmtUnits(policyData.derived?.remainingToday)} <span className="text-xs font-normal text-subtle">/ {fmtUnits(policyData.dailyLimit)}</span>
+                    </dd>
+                  </div>
+                </dl>
+                <OwnerAuthPanel policy={policyData} purpose="ask the agent to pay from this policy" />
+              </>
+            )}
           </Card>
         </Step>
 
@@ -207,6 +245,7 @@ export function AgentPlayground() {
               <span className="text-xs text-subtle">Calls the LLM (billed to the server&apos;s API key).</span>
             </div>
             {!policyId && <p className="text-xs text-subtle">Choose a policy first.</p>}
+            {policyId && policyData && !authorized && <p className="text-xs text-subtle">Sign in as the policy owner (step 1) to use the agent.</p>}
           </Card>
           {analysis && !analysis.ok && (
             <Alert tone="danger" title="The agent could not analyze this" className="mt-4">

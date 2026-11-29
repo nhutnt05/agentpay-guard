@@ -2,7 +2,7 @@
 // Verifies a deployed AgentPay Guard app (T-M4-13). Read-only: no transactions, no LLM calls.
 //
 //   node scripts/verify-deployment.mjs https://<deployment>.vercel.app [--expect-demo off|on]
-//        [--expect-x402 off|on] [--policy <policy address for a read check>]
+//        [--expect-x402 off|on] [--expect-access public|allowlist] [--policy <policy address for a read check>]
 //        [--program-so <path to the local agent_payment_firewall.so>]
 //
 // Checks: /health (devnet, program id, agent key, SOL, fee payer SOL, config flags, demo flag),
@@ -27,7 +27,7 @@ const opt = (name) => {
 };
 if (!base || !/^https?:\/\//.test(base)) {
   console.error(
-    "usage: node scripts/verify-deployment.mjs https://<deployment> [--expect-demo off|on] [--expect-x402 off|on] [--policy <addr>] [--program-so <path>]",
+    "usage: node scripts/verify-deployment.mjs https://<deployment> [--expect-demo off|on] [--expect-x402 off|on] [--expect-access public|allowlist] [--policy <addr>] [--program-so <path>]",
   );
   process.exit(2);
 }
@@ -71,7 +71,13 @@ if (expectedAgent) check(health.agentPubkey === expectedAgent, "agent key matche
 const sol = Number(health.agentSolBalanceLamports ?? 0) / 1e9;
 check(sol >= 0.05, "agent has SOL for fees + receipt rent", `${sol} SOL`);
 check(health.rpcError === null && Number.isInteger(health.rpcSlot), "server RPC reachable", `slot ${health.rpcSlot}`);
-check(health.allowedOwnersConfigured === true, "ALLOWED_POLICY_OWNERS configured");
+// Access: public mode (default) = any wallet uses the agent for its OWN policy, owner sign-in
+// required → SESSION_SECRET must be configured or every payment fails closed.
+const expectAccess = opt("--expect-access") ?? "public";
+check(health.accessMode === expectAccess, `access mode is ${expectAccess}`, String(health.accessMode));
+if (health.ownerSessionRequired) {
+  check(health.sessionConfigured === true, "owner sign-in configured (SESSION_SECRET set)");
+}
 check(health.llmConfigured === true, "ANTHROPIC_API_KEY configured");
 check(health.firecrawlConfigured === true, "FIRECRAWL_API_KEY configured");
 if (health.feePayerPubkey) {

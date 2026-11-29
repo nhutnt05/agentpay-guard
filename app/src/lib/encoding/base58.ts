@@ -19,3 +19,19 @@ export function base58Decode(value: string): Uint8Array {
   }
   return Uint8Array.from(bytes);
 }
+
+/** Base58 (Bitcoin alphabet) encoding, e.g. for a wallet `signMessage` signature. */
+export function base58Encode(bytes: Uint8Array): string {
+  let n = 0n;
+  for (const b of bytes) n = n * 256n + BigInt(b);
+  let out = "";
+  while (n > 0n) {
+    out = ALPHABET[Number(n % 58n)] + out;
+    n /= 58n;
+  }
+  for (const b of bytes) {
+    if (b !== 0) break;
+    out = "1" + out;
+  }
+  return out;
+}

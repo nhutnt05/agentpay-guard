@@ -1,3 +1,4 @@
+import { createRateLimiter } from "./rateLimit";
 import { BN } from "@anchor-lang/core";
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -161,10 +162,12 @@ describe("preparePayment", () => {
 
   it("policy not served: owner not allowlisted / different agent → 403 POLICY_NOT_SERVED", async () => {
     const { rpc } = fakeRpc({ policyData });
-    await expect(preparePayment(deps(rpc, { allowedOwners: new Set() }), prepareInput())).rejects.toMatchObject({
+    await expect(
+      preparePayment(deps(rpc, { allowedOwners: new Set([Keypair.generate().publicKey.toBase58()]) }), prepareInput()),
+    ).rejects.toMatchObject({
       httpStatus: 403,
       code: "POLICY_NOT_SERVED",
-      details: { reason: "ALLOWLIST_NOT_CONFIGURED" },
+      details: { reason: "OWNER_NOT_ALLOWED" },
     });
     const other = fakeRpc({ policyData: await policyAccountData(Keypair.generate().publicKey) });
     await expect(preparePayment(deps(other.rpc), prepareInput())).rejects.toMatchObject({
@@ -314,7 +317,37 @@ describe("owner session (T-M4-16)", () => {
     expect(ok.status).toBe("READY_TO_SIGN");
   });
 
-  it("not required: payments work without a session (default)", async () => {
+  it("public mode (no allowlist): three independent wallets — only the on-chain owner can prepare or submit", async () => {
+    const { rpc, calls } = fakeRpc({ policyData });
+    const userB = Keypair.generate().publicKey.toBase58();
+    const userC = Keypair.generate().publicKey.toBase58();
+    const pub = (wallet: string | null) => deps(rpc, { allowedOwners: new Set(), ownerSession: { required: true, wallet } });
+
+    // The owner (user A) is served without any operator allowlist.
+    const p = await prepared(pub(owner.toBase58()));
+    // Users B and C cannot prepare or submit for user A's policy, even with A's prepared fields.
+    for (const other of [userB, userC]) {
+      await expect(preparePayment(pub(other), prepareInput())).rejects.toMatchObject({ httpStatus: 403, code: "NOT_POLICY_OWNER" });
+      await expect(submitPayment(pub(other), submitInput(p))).rejects.toMatchObject({
+        httpStatus: 403,
+        code: "NOT_POLICY_OWNER",
+      });
+    }
+    // No session at all → 401, before anything is simulated or sent.
+    await expect(submitPayment(pub(null), submitInput(p))).rejects.toMatchObject({ httpStatus: 401 });
+    expect(calls.send).toBe(0);
+  });
+
+  it("per-owner rate limit (T-19): the owner is throttled with 429 OWNER_RATE_LIMITED", async () => {
+    const { rpc } = fakeRpc({ policyData });
+    const limiter = createRateLimiter({ capacity: 2, refillPerSecond: 0.001 });
+    const d = deps(rpc, { allowedOwners: new Set(), ownerSession: { required: true, wallet: owner.toBase58() }, ownerLimiter: limiter });
+    await prepared(d);
+    await prepared(d);
+    await expect(preparePayment(d, prepareInput())).rejects.toMatchObject({ httpStatus: 429, code: "OWNER_RATE_LIMITED" });
+  });
+
+  it("not required: payments work without a session (allowlist mode default)", async () => {
     const { rpc } = fakeRpc({ policyData });
     const r = await preparePayment(deps(rpc, { ownerSession: { required: false, wallet: null } }), prepareInput());
     expect(r.status).toBe("READY_TO_SIGN");

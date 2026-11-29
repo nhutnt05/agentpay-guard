@@ -17,11 +17,11 @@ import { LoadingBlock } from "@/components/ui/Spinner";
 import { Meter, StatCard } from "@/components/ui/StatCard";
 import { getProgram, readOnlyWallet } from "@/lib/anchor/program";
 import { usePolicyData } from "@/lib/client/usePolicyData";
-import { reasonLabel } from "@/lib/demo/labels";
 import { AGENT_IS_MERCHANT_WARNING, agentIsAllowlistedMerchant, newAgentWarning } from "@/lib/policy/warnings";
 import { formatBaseUnits, parseDecimalAmount } from "@/lib/solana/amounts";
 import { buildPausePolicy, buildResumePolicy, buildUpdatePolicy, buildWithdraw } from "@/lib/wallet/transactions";
 import { useSendTransaction } from "@/lib/wallet/useSendTransaction";
+import { OwnerAuthPanel } from "./OwnerAuth";
 import { isBase58Address, PolicyTabs, short, TxFeedback } from "./shared";
 
 function parseAmount(value: string, decimals: number): bigint | null {
@@ -204,11 +204,7 @@ export function PolicyDetails({ policyAddress }: { policyAddress: string }) {
             The connected wallet is not this policy&apos;s owner, so management actions are disabled.
           </Alert>
         )}
-        {policy.servedByThisAgent === false && (
-          <Alert tone="info" title="This server's agent does not pay for this policy">
-            {reasonLabel(policy.accessReason) ?? policy.accessReason}. Payments through this app&apos;s agent will be refused before reaching the chain.
-          </Alert>
-        )}
+        <OwnerAuthPanel policy={policy} purpose="let this app's AI agent pay from this policy" />
       </div>
 
       {/* Stats */}
@@ -217,7 +213,11 @@ export function PolicyDetails({ policyAddress }: { policyAddress: string }) {
         <StatCard label="Spent today (UTC)" value={fmt(spentToday)} subtitle={`of ${fmt(dailyLimit)} daily limit`}>
           <Meter value={spentToday} max={dailyLimit} label="Spent today vs daily limit" />
         </StatCard>
-        <StatCard label="Max per payment" value={fmt(maxPerTx)} subtitle="Larger payments are rejected" />
+        <StatCard
+          label="Remaining today"
+          value={fmt(policy.derived?.remainingToday ?? null)}
+          subtitle={`Max ${fmt(maxPerTx)} per payment`}
+        />
         <StatCard
           label="Status"
           value={policy.isPaused ? <span className="text-warning">Paused</span> : <span className="text-brand">Active</span>}

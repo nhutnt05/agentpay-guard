@@ -32,7 +32,7 @@ const amountWhole = BigInt(args.amount ?? "1000");
 if (amountWhole <= 0n) throw new Error("--amount must be positive");
 
 const recipientsRaw = args.to ?? readEnvValue("ALLOWED_POLICY_OWNERS");
-if (!recipientsRaw) throw new Error("no recipients: pass --to or set ALLOWED_POLICY_OWNERS in app/.env.local");
+if (!recipientsRaw) throw new Error("no recipients: pass --to <wallet1,wallet2> (ALLOWED_POLICY_OWNERS is only a fallback; it is empty in public mode)");
 const recipients = recipientsRaw
   .split(",")
   .map((s) => s.trim())

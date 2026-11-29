@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { OutcomePanel } from "@/components/payments/OutcomePanel";
+import { OwnerAuthPanel } from "@/components/policy/OwnerAuth";
 import { PolicyPicker } from "@/components/policy/PolicyPicker";
 import { Address } from "@/components/ui/Address";
 import { Alert } from "@/components/ui/Alert";
@@ -15,7 +16,6 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { LoadingBlock } from "@/components/ui/Spinner";
 import { type AnyData, createApiClient } from "@/lib/client/api";
-import { reasonLabel } from "@/lib/demo/labels";
 import { SCENARIO_ORDER, SCENARIOS, type ScenarioId, type ScenarioOutcome } from "@/lib/demo/scenarios";
 import { AGENT_IS_MERCHANT_WARNING, agentIsAllowlistedMerchant } from "@/lib/policy/warnings";
 import { formatBaseUnits, parseDecimalAmount } from "@/lib/solana/amounts";
@@ -168,11 +168,7 @@ export function SecurityDemo() {
           {agentIsAllowlistedMerchant(policy.agent, merchants.map((m) => m.merchant)) && (
             <Alert tone="warning" title="Configuration warning">{AGENT_IS_MERCHANT_WARNING}</Alert>
           )}
-          {!policy.servedByThisAgent && (
-            <Alert tone="info" title="This server's agent does not act for this policy">
-              {reasonLabel(policy.accessReason) ?? policy.accessReason}. Payment scenarios will be refused before reaching the chain.
-            </Alert>
-          )}
+          <OwnerAuthPanel policy={policy} purpose="run payment scenarios against this policy" />
 
           <Card>
             <CardHeader title="Scenario settings" />

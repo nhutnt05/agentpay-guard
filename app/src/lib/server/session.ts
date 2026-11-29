@@ -2,12 +2,14 @@ import "server-only";
 import { createHmac, createPublicKey, randomBytes, timingSafeEqual, verify } from "node:crypto";
 import { PublicKey } from "@solana/web3.js";
 import { base58Decode } from "@/lib/encoding/base58";
+import { getAllowedOwners, type OwnerSession, ownerSessionRequired } from "./access";
 
 // Sign-In With Solana style owner session (T-M4-16, docs/06 §1.1). Stateless: the nonce and
 // the session are HMAC-signed with SESSION_SECRET, so no database is needed.
 // Flow: GET /auth/nonce?wallet=… → wallet signs the returned message → POST /auth/verify
-// → HttpOnly session cookie. Payment routes then require session.wallet == policy.owner
-// (on-chain) when REQUIRE_OWNER_SESSION=true.
+// → HttpOnly session cookie. Spending/agent routes then require session.wallet ==
+// policy.owner (on-chain): always in public mode (no ALLOWED_POLICY_OWNERS), and in
+// allowlist mode when REQUIRE_OWNER_SESSION=true (access.ts).
 // Limitation: nonces are not single-use (no storage); a captured (message, signature) pair
 // could be replayed within NONCE_TTL to open a session for that same wallet. TLS protects it
 // in transit; the signature never authorizes a payment by itself.
@@ -148,9 +150,25 @@ export function sessionCookie(token: string, secure: boolean, maxAgeMs = SESSION
   return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure ? "; Secure" : ""}`;
 }
 
-/** Owner-session requirement for payment routes (config + the caller's session). */
-export function ownerSessionFor(request: Request | undefined): { required: boolean; wallet: string | null } {
-  const required = process.env.REQUIRE_OWNER_SESSION === "true";
+/**
+ * Owner-session requirement for spending/agent routes (config + the caller's session).
+ * Required in public mode (no ALLOWED_POLICY_OWNERS) — see access.ts. When required and
+ * SESSION_SECRET is missing, this throws SessionConfigError: the route fails closed (500
+ * CONFIG_ERROR) instead of serving unauthenticated callers.
+ */
+export function ownerSessionFor(request: Request | undefined): OwnerSession {
+  const required = ownerSessionRequired(getAllowedOwners(), process.env.REQUIRE_OWNER_SESSION);
+  if (!request) return { required, wallet: null }; // no caller (e.g. status reads): never authorizes
   if (required) secret(); // fail closed with SessionConfigError when misconfigured
-  return { required, wallet: request ? readSessionWallet(request.headers.get("cookie")) : null };
+  return { required, wallet: readSessionWallet(request.headers.get("cookie")) };
+}
+
+/** True when SESSION_SECRET is usable (health/diagnostics only; never reveals the value). */
+export function sessionConfigured(): boolean {
+  try {
+    secret();
+    return true;
+  } catch {
+    return false;
+  }
 }
